@@ -1,7 +1,10 @@
 # DeliveryPilot AI
+
+**Vercel and Neon PostgreSQL** · [Deployment and migration guide](NEON.md)
+
 From meeting conversations to accountable commitments.
 
-A private single-user meeting review and action tracker. Built with Next.js App Router, React, TypeScript, Inter, Lucide, SQLite (node:sqlite), Zod, OpenAI SDK and ExcelJS.
+A private single-user meeting review and action tracker. Built with Next.js App Router, React, TypeScript, Inter, Lucide, Neon PostgreSQL (pg), optional local SQLite (node:sqlite), Zod, OpenAI SDK and ExcelJS.
 
 ## Start
 Use Node.js 24 and npm. Run these commands in the project directory.
@@ -42,4 +45,4 @@ English rules recognize simple speaker commitments, explicit calendar dates and 
 ## Upgrading on Windows
 Stop the old server with Ctrl+C. Back up your existing folder, including pilot.sqlite and .env.local. Extract this ZIP into a new folder. Copy the old pilot.sqlite and .env.local into the new folder before starting it. If DB_PATH is customized, use the corresponding database file. Run npm ci then npm run dev from the folder containing package.json. Open http://localhost:3000.
 
-On first launch the first visitor sets the password for Shanmukh Praveen. Keep the server private and complete setup immediately. Choose 12 to 128 characters and save the password securely. There is no email recovery. The account and salted scrypt password hash are stored in the same SQLite file as your meetings. Sessions last eight hours and Sign out revokes the current session. Five unsuccessful password attempts trigger a one-minute cooldown. Do not run older versions against this database because those versions lack authentication.
+For local SQLite only, the first visitor sets the password for Shanmukh Praveen. Keep the server private and complete setup immediately. Choose 12 to 128 characters and save the password securely. There is no email recovery. The account and salted scrypt password hash are stored in the same SQLite file as your meetings. Sessions last eight hours and Sign out revokes the current session. Five unsuccessful password attempts trigger a one-minute cooldown. Keep old builds offline.

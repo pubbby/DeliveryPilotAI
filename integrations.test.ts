@@ -1,3 +1,5 @@
+delete process.env.DATABASE_URL;
+delete process.env.VERCEL;
 import test from "node:test";
 import assert from "node:assert/strict";
 import { authenticate, cookieName } from "./lib/auth";
@@ -24,7 +26,7 @@ test("session-bound OAuth with mocked providers", async () => {
     cookie:
       cookieName +
       "=" +
-      authenticate("Shanmukh Praveen", crypto.randomUUID(), true),
+      (await authenticate("Shanmukh Praveen", crypto.randomUUID(), true)),
     "x-pilot": "1",
     origin,
   };

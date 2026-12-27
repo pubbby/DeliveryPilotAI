@@ -21,6 +21,8 @@ try {
   assert.equal((await p.request.post(base + "/api")).status(), 401);
   await p.locator("[name=password]").fill(password);
   await p.locator("[name=confirm]").fill(password);
+  if (process.env.PILOT_SETUP_KEY)
+    await p.locator("[name=setupKey]").fill(process.env.PILOT_SETUP_KEY);
   await click("Create password & sign in");
   await ready();
   await p.getByText("Welcome back, Shanmukh!").waitFor();
@@ -86,15 +88,13 @@ try {
   await click("Settings");
   await p.getByText("Microsoft Teams", { exact: true }).waitFor();
   await p.getByText("Zoom", { exact: true }).waitFor();
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Teams.vtt",
-      mimeType: "text/vtt",
-      buffer: Buffer.from(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Maya>I will test.</v>",
-      ),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "Teams.vtt",
+    mimeType: "text/vtt",
+    buffer: Buffer.from(
+      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Maya>I will test.</v>",
+    ),
+  });
   await p.getByText("Analyze Meeting", { exact: true }).waitFor();
   assert.equal(await p.locator("textarea").inputValue(), "Maya: I will test.");
   await click("Settings");

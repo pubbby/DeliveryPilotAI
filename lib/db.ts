@@ -1,12 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
 import { Meeting, meeting, local, states } from "./model";
 let conn: DatabaseSync;
-export function db() {
+function db() {
+  if (process.env.VERCEL) throw Error("Configure DATABASE_URL for Vercel");
   if (conn) return conn;
   conn = new DatabaseSync(process.env.DB_PATH || "pilot.sqlite");
   conn.exec(
     "CREATE TABLE IF NOT EXISTS meetings(id TEXT PRIMARY KEY, document TEXT NOT NULL); CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY,theme TEXT)",
   );
+  conn.exec(`CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT,hash BLOB, failures INTEGER DEFAULT 0, retry INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, expires INTEGER);
+ CREATE TABLE IF NOT EXISTS links(id TEXT PRIMARY KEY,payload TEXT NOT NULL,expires INTEGER NOT NULL)`);
   if (
     conn.prepare("INSERT OR IGNORE INTO preferences VALUES(1,'System')").run()
       .changes &&
@@ -80,7 +84,7 @@ export function db() {
           created: day(-i),
           updated: day(-i),
         });
-      save(
+      localSave(
         meeting.parse({
           ...stamp(),
           title,
@@ -107,16 +111,65 @@ export function db() {
   }
   return conn;
 }
-export function save(m: Meeting) {
+function localSave(m: Meeting) {
   db()
     .prepare("INSERT OR REPLACE INTO meetings VALUES(?,?)")
     .run(m.id, JSON.stringify(meeting.parse(m)));
 }
-export function list() {
+function localList() {
   return db()
     .prepare(
       "SELECT document FROM meetings ORDER BY json_extract(document,'$.date') DESC,rowid DESC",
     )
     .all()
     .map((r) => meeting.parse(JSON.parse(String(r.document))));
+}
+import { postgres, schema, transaction } from "./postgres";
+export const hosted = () => !!(process.env.DATABASE_URL || process.env.VERCEL);
+let ready: Promise<void> | undefined;
+async function pg() {
+  ready ??= transaction(schema).catch((e) => {
+    ready = undefined;
+    throw e;
+  });
+  await ready;
+  return postgres();
+}
+// SQL templates are internal constants. Bind values separately for both drivers.
+export async function query(
+  sql: string,
+  ...args: (string | number | Buffer)[]
+): Promise<Record<string, unknown>[]> {
+  if (!process.env.DATABASE_URL)
+    return db()
+      .prepare(sql)
+      .all(...args);
+  let n = 0;
+  const statement = sql
+    .replace(/\b(meetings|preferences|account|sessions|links)\b/g, "dp_$1")
+    .replace(/\?/g, () => "$" + ++n);
+  return (await (await pg()).query(statement, args)).rows;
+}
+export async function save(m: Meeting) {
+  if (!process.env.DATABASE_URL) return localSave(m);
+  await query(
+    "INSERT INTO meetings(id,document) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document",
+    m.id,
+    JSON.stringify(meeting.parse(m)),
+  );
+}
+export async function list() {
+  if (!process.env.DATABASE_URL) return localList();
+  return (
+    await query(
+      "SELECT document FROM meetings ORDER BY document->>'date' DESC,document->>'created' DESC",
+    )
+  ).map((r) => meeting.parse(r.document));
+}
+export async function clean() {
+  await query(
+    process.env.DATABASE_URL
+      ? "DELETE FROM meetings WHERE document->>'sample'='true'"
+      : "DELETE FROM meetings WHERE json_extract(document,'$.sample')=1",
+  );
 }

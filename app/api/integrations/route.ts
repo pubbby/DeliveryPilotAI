@@ -7,21 +7,9 @@ import {
   ImportError,
 } from "../../../lib/providers";
 const providers: Provider[] = ["teams", "zoom"];
-type Entry = {
-  expires: number;
-  access?: string;
-  state?: string;
-  verifier?: string;
-};
-const runtime = globalThis as typeof globalThis & {
-  pilotLinks?: Map<string, Entry>;
-};
-const links = (runtime.pilotLinks ??= new Map<string, Entry>());
+import { sessionLinks } from "../../../lib/links";
 const hash = (s: string) => createHash("sha256").update(s).digest("base64url");
 const key = (req: Request, p: Provider) => hash(tokenOf(req) || "") + ":" + p;
-function prune() {
-  for (const [id, x] of links) if (x.expires <= Date.now()) links.delete(id);
-}
 function json(data: unknown, status = 200) {
   return Response.json(data, {
     status,
@@ -41,9 +29,9 @@ function back(status: string) {
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const callback = q.has("code") || q.has("error") || q.has("state");
-  const denied = deny(req);
+  const denied = await deny(req);
   if (denied) return callback ? back("failed") : denied;
-  prune();
+  const links = await sessionLinks(tokenOf(req)!);
   if (!callback)
     return json(
       providers.map((p) => {
@@ -62,7 +50,7 @@ export async function GET(req: Request) {
   if (!p) return back("failed");
   const id = key(req, p),
     pending = links.get(id)!;
-  links.delete(id);
+  if (!(await links.delete(id))) return back("failed");
   const code = q.get("code");
   if (!code || q.has("error")) return back("failed");
   const c = config(p);
@@ -95,10 +83,10 @@ export async function GET(req: Request) {
       typeof data.access_token !== "string" ||
       !data.access_token ||
       !(seconds > 0) ||
-      deny(req)
+      (await deny(req))
     )
       return back("failed");
-    links.set(id, {
+    await links.set(id, {
       access: data.access_token,
       expires: Date.now() + seconds * 1000,
     });
@@ -108,18 +96,18 @@ export async function GET(req: Request) {
   }
 }
 export async function POST(req: Request) {
-  const denied = deny(req);
+  const denied = await deny(req);
   if (denied) return denied;
   if (req.headers.get("x-pilot") !== "1")
     return json({ error: "Invalid request" }, 403);
-  prune();
+  const links = await sessionLinks(tokenOf(req)!);
   const data = await req.json().catch(() => null);
   const p = providers.find((x) => x === data?.p);
   if (!p) return json({ error: "Invalid provider" }, 400);
   const id = key(req, p),
     c = config(p);
   if (data.action === "disconnect") {
-    links.delete(id);
+    await links.delete(id);
     return json({ ok: true });
   }
   if (!c.id || !c.secret)
@@ -151,7 +139,7 @@ export async function POST(req: Request) {
       params.set("code_challenge_method", "S256");
       params.set("code_challenge", hash(verifier));
     }
-    links.set(id, { state, verifier, expires: Date.now() + 600000 });
+    await links.set(id, { state, verifier, expires: Date.now() + 600000 });
     return json({ url: c.base + "authorize?" + params });
   }
   const token = links.get(id)?.access;
@@ -169,7 +157,7 @@ export async function POST(req: Request) {
       e instanceof ImportError &&
       e.message.startsWith("Authorization expired")
     )
-      links.delete(id);
+      await links.delete(id);
     return json(
       {
         error:

@@ -3,23 +3,24 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { input, result, meeting, local } from "../../lib/model";
-import { db, list, save } from "../../lib/db";
+import { query, clean, list, save } from "../../lib/db";
 const key = () => !!process.env.OPENAI_API_KEY;
 const json = Response.json.bind(Response);
-export function GET(req: Request) {
-  const denied = deny(req);
+export async function GET(req: Request) {
+  const denied = await deny(req);
   if (denied) return denied;
   return json(
     {
-      meetings: list(),
-      theme: db().prepare("SELECT theme FROM preferences").get()?.theme,
+      meetings: await list(),
+      storage: process.env.DATABASE_URL ? "PostgreSQL" : "SQLite",
+      theme: (await query("SELECT theme FROM preferences"))[0]?.theme,
       ai: key(),
     },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
 export async function POST(req: Request) {
-  const denied = deny(req);
+  const denied = await deny(req);
   if (denied) return denied;
   if (req.headers.get("x-pilot") !== "1")
     return json({ error: "Invalid request" }, { status: 403 });
@@ -61,19 +62,15 @@ export async function POST(req: Request) {
       }
       return json({ ...r, mode: "AI" });
     }
-    if (op === "save") save(meeting.parse(data));
+    if (op === "save") await save(meeting.parse(data));
     else if (op === "delete")
-      db().prepare("DELETE FROM meetings WHERE id=?").run(z.uuid().parse(data));
-    else if (op === "clean")
-      db()
-        .prepare(
-          "DELETE FROM meetings WHERE json_extract(document,'$.sample')=1",
-        )
-        .run();
+      await query("DELETE FROM meetings WHERE id=?", z.uuid().parse(data));
+    else if (op === "clean") await clean();
     else if (op === "theme")
-      db()
-        .prepare("UPDATE preferences SET theme=?")
-        .run(z.enum(["Light", "Dark", "System"]).parse(data));
+      await query(
+        "UPDATE preferences SET theme=?",
+        z.enum(["Light", "Dark", "System"]).parse(data),
+      );
     else return json({ error: "Unknown operation" }, { status: 400 });
     return GET(req);
   } catch (e) {

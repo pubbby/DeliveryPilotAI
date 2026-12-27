@@ -1,10 +1,12 @@
+delete process.env.DATABASE_URL;
+delete process.env.VERCEL;
 import { authenticate, cookieName } from "./lib/auth";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sample } from "./lib/sample";
 import { local, meeting } from "./lib/model";
 import { save, list } from "./lib/db";
-test("sample to SQLite", () => {
+test("sample to SQLite", async () => {
   process.env.DB_PATH = ":memory:";
   process.env.DEMO = "0";
   const r = local(sample);
@@ -36,8 +38,8 @@ test("sample to SQLite", () => {
     tasks: r.tasks.map((t) => ({ ...t, ...stamp() })),
     insights: r.insights.map((t) => ({ ...t, ...stamp(), confirmed: true })),
   });
-  save(m);
-  assert.deepEqual(list(), [m]);
+  await save(m);
+  assert.deepEqual(await list(), [m]);
 });
 import { createServer } from "node:http";
 import { POST } from "./app/api/route";
@@ -82,7 +84,7 @@ test("provider contract, evidence rejection and audio validation", async () => {
     const cookie =
       cookieName +
       "=" +
-      authenticate("Shanmukh Praveen", crypto.randomUUID(), true);
+      (await authenticate("Shanmukh Praveen", crypto.randomUUID(), true));
     const analyze = () =>
       POST(
         new Request("http://localhost/api", {

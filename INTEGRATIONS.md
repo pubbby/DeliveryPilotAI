@@ -1,4 +1,4 @@
-# DeliveryPilot AI v3 · Teams and Zoom
+# DeliveryPilot AI v4 · Teams and Zoom
 
 ## Windows upgrade
 1. Stop v2 with Ctrl+C. Keep a backup. Extract this archive into a new folder.
@@ -37,7 +37,7 @@ Zoom references https://developers.zoom.us/docs/build-flow/basic-info/oauth-info
 
 ## Access and limitations
 - These are manual, read-only imports. No meeting bot, continuous sync, automatic recording or changes to provider accounts.
-- OAuth access tokens stay in server memory for up to an hour, scoped to a signed-in session. No refresh tokens are stored. Reconnect after expiry, sign-out, restart or development hot reload. Disconnect clears the app's local connection. Revoke the app in the provider's account settings to remove provider consent. Imported meetings remain until deleted in Meeting History.
+- OAuth access tokens are encrypted with a session-derived key and stored in the database for use up to an hour. Expired rows are cleared on subsequent integration requests. No refresh tokens are stored. Reconnect after expiry or sign-out. Disconnect clears the app's local connection. Revoke the app in the provider's account settings to remove provider consent. Imported meetings remain until deleted in Meeting History.
 - Review the transcript before selecting Analyze Meeting. Analysis uses OpenAI only when configured. Keep the server private. Limit transcripts to 60,000 characters. Exported files must be UTF-8 and at most 3 MB.
 - If authorization fails check the exact origin and redirect URL, secret value and expiry, tenant, scope grants, and provider account policy. Do not share OAuth callback URLs or logs containing authorization codes.
 - Provider API behavior has been tested with mock responses. Verify each live connection with a nonconfidential test meeting before using real data.

@@ -20,15 +20,20 @@ export async function POST(req: Request) {
       req.url.startsWith("https:"),
   };
   if (data?.action === "logout") {
-    revoke(tokenOf(req));
+    await revoke(tokenOf(req));
     out.cookies.set(cookieName, "", { ...opts, maxAge: 0 });
     return out;
   }
   if (typeof data?.name !== "string" || typeof data.password !== "string")
     return new Response(null, { status: 400 });
-  const token = authenticate(data.name, data.password, data.action === "setup");
+  const token = await authenticate(
+    data.name,
+    data.password,
+    data.action === "setup",
+    data.setupKey,
+  );
   if (!token) return new Response(null, { status: 401 });
-  revoke(tokenOf(req));
+  await revoke(tokenOf(req));
   out.cookies.set(cookieName, token, { ...opts, maxAge: lifetime });
   return out;
 }

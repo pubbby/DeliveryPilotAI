@@ -1,7 +1,13 @@
 "use client";
 import { useState } from "react";
 import { Send, Eye, EyeOff, ArrowRight, LockKeyhole } from "lucide-react";
-export default function Login({ setup }: { setup: boolean }) {
+export default function Login({
+  setup,
+  secureSetup,
+}: {
+  setup: boolean;
+  secureSetup: boolean;
+}) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [show, setShow] = useState(false);
@@ -36,6 +42,7 @@ export default function Login({ setup }: { setup: boolean }) {
                   action: setup ? "setup" : "login",
                   name: data.get("name"),
                   password: data.get("password"),
+                  setupKey: data.get("setupKey"),
                 }),
               });
               if (res.ok) {
@@ -44,7 +51,7 @@ export default function Login({ setup }: { setup: boolean }) {
               }
               setError(
                 setup
-                  ? "Could not create password. Refresh and try again."
+                  ? "Check your setup key and refresh before retrying."
                   : "Check your name and password. After five failed attempts, wait one minute.",
               );
             } catch {
@@ -91,6 +98,18 @@ export default function Login({ setup }: { setup: boolean }) {
               </button>
             </div>
           </label>
+          {secureSetup && (
+            <label>
+              Owner setup key
+              <input
+                required
+                type="password"
+                name="setupKey"
+                autoComplete="off"
+                minLength={24}
+              />
+            </label>
+          )}
           {setup && (
             <label>
               Confirm password
@@ -116,7 +135,7 @@ export default function Login({ setup }: { setup: boolean }) {
             <ArrowRight />
           </button>
           <small>
-            <LockKeyhole size={15} /> Personal workspace · Local account
+            <LockKeyhole size={15} /> Personal workspace · Single user
           </small>
         </form>
       </section>

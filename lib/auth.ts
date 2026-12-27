@@ -4,26 +4,24 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
-import { db } from "./db";
+import { query, hosted } from "./db";
 export const cookieName = "pilot_session";
 export const lifetime = 8 * 3600;
-function store() {
-  const sql = db();
-  sql.exec(`CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT,hash BLOB, failures INTEGER DEFAULT 0, retry INTEGER DEFAULT 0);
- CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, expires INTEGER)`);
-  return sql;
-}
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
-export function configured() {
-  return !!store().prepare("SELECT id FROM account").get();
+export async function configured() {
+  return !!(await query("SELECT id FROM account"))[0];
 }
-export function valid(token?: string) {
+export async function valid(token?: string) {
   return (
     !!token &&
-    !!store()
-      .prepare("SELECT 1 FROM sessions WHERE digest=? AND expires>?")
-      .get(digest(token), Date.now())
+    !!(
+      await query(
+        "SELECT 1 FROM sessions WHERE digest=? AND expires>?",
+        digest(token),
+        Date.now(),
+      )
+    )[0]
   );
 }
 export function tokenOf(req: Request) {
@@ -33,17 +31,19 @@ export function tokenOf(req: Request) {
     .find((x) => x.startsWith(cookieName + "="))
     ?.slice(cookieName.length + 1);
 }
-export function deny(req: Request) {
-  if (!valid(tokenOf(req)))
+export async function deny(req: Request) {
+  if (!(await valid(tokenOf(req))))
     return Response.json({ error: "Please sign in again." }, { status: 401 });
 }
-export function revoke(token?: string) {
-  if (token)
-    store().prepare("DELETE FROM sessions WHERE digest=?").run(digest(token));
+export async function revoke(token?: string) {
+  if (token) await query("DELETE FROM sessions WHERE digest=?", digest(token));
 }
-export function authenticate(name: string, password: string, setup: boolean) {
-  const sql = store();
-  const row = sql.prepare("SELECT * FROM account").get();
+export async function authenticate(
+  name: string,
+  password: string,
+  setup: boolean,
+  setupKey?: string,
+) {
   if (
     name.trim().toLowerCase() !== "shanmukh praveen" ||
     password.length < 12 ||
@@ -51,15 +51,25 @@ export function authenticate(name: string, password: string, setup: boolean) {
   )
     return null;
   if (setup) {
-    if (row) return null;
+    if (
+      hosted() &&
+      ((process.env.PILOT_SETUP_KEY?.length ?? 0) < 24 ||
+        setupKey !== process.env.PILOT_SETUP_KEY)
+    )
+      return null;
     const salt = randomBytes(16).toString("hex");
     if (
-      !sql
-        .prepare("INSERT OR IGNORE INTO account(id,salt,hash) VALUES(1,?,?)")
-        .run(salt, scryptSync(password, salt, 64)).changes
+      !(
+        await query(
+          "INSERT INTO account(id,salt,hash) VALUES(1,?,?) ON CONFLICT(id) DO NOTHING RETURNING id",
+          salt,
+          scryptSync(password, salt, 64),
+        )
+      ).length
     )
       return null;
   } else {
+    const [row] = await query("SELECT * FROM account");
     if (!row || Number(row.retry) > Date.now()) return null;
     if (
       !timingSafeEqual(
@@ -67,18 +77,21 @@ export function authenticate(name: string, password: string, setup: boolean) {
         row.hash as Uint8Array,
       )
     ) {
-      const count = Number(row.failures) + 1;
-      sql
-        .prepare("UPDATE account SET failures=?,retry=?")
-        .run(count % 5, count >= 5 ? Date.now() + 60000 : 0);
+      await query(
+        "UPDATE account SET failures=(failures+1)%5,retry=CASE WHEN failures>=4 THEN CAST(? AS BIGINT) ELSE retry END WHERE retry<=?",
+        Date.now() + 60000,
+        Date.now(),
+      );
       return null;
     }
-    sql.exec("UPDATE account SET failures=0,retry=0");
+    await query("UPDATE account SET failures=0,retry=0");
   }
   const token = randomBytes(32).toString("hex");
-  sql.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
-  sql
-    .prepare("INSERT INTO sessions VALUES(?,?)")
-    .run(digest(token), Date.now() + lifetime * 1000);
+  await query("DELETE FROM sessions WHERE expires<=?", Date.now());
+  await query(
+    "INSERT INTO sessions VALUES(?,?)",
+    digest(token),
+    Date.now() + lifetime * 1000,
+  );
   return token;
 }

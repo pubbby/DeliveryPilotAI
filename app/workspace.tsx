@@ -95,7 +95,9 @@ export default function Home() {
     [msg, N] = useState(""),
     [compact, C] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [storage, setStorage] = useState("");
   function load(r: any) {
+    setStorage(r.storage);
     L(r.meetings);
     H(r.theme);
     A(r.ai);
@@ -954,7 +956,7 @@ export default function Home() {
                   />
                   <h2>Privacy & data</h2>
                   <p>
-                    Single-user SQLite storage with password protection. Keep
+                    Single-user {storage} storage with password protection. Keep
                     this server private.{" "}
                     {ai
                       ? "OpenAI receives meeting details for analysis and audio for transcription."

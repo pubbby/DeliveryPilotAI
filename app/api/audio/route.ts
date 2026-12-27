@@ -1,7 +1,7 @@
 import { deny } from "../../../lib/auth";
 import OpenAI from "openai";
 export async function POST(req: Request) {
-  const denied = deny(req);
+  const denied = await deny(req);
   if (denied) return denied;
   try {
     if (
